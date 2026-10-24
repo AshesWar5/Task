@@ -1,0 +1,8 @@
+.venv/
+.idea/
+__pycache__/
+*.pyc
+.env
+*.db
+logger.txt
+_backup_before_cleanup.tar.gz

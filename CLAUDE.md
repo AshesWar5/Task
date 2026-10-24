@@ -1,0 +1,205 @@
+# CLAUDE.md
+
+Руководство для работы с этим репозиторием.
+
+## О проекте
+
+Telegram-бот на **aiogram 3**, который работает внутри **FastAPI**-приложения (HTTP/WebSocket-эндпоинты). Это **бот контроля времени и задач**: цели, дневной план, таймер, лестница напоминаний, очки и магазин наград. Данные хранятся **в собственной БД бота** через SQLAlchemy.
+
+Бот называется **Tempo** (`@tempo_01_bot`). Каркас взят из бота платформы «Arkblade Income»; её фичи (игры, баланс, рефералы, обучение, регистрация через внешний сервер) удалены.
+
+Оставшиеся модули `Logics/`:
+- `Telegram`: бот, диспетчер, polling/webhook;
+- `Welcome`: `/start`;
+- `MenuMain`: `/menu`, кнопок пока нет;
+- `BotCommand`: меню команд бота;
+- `Notification`: `NotificationHandler.send_notification` — отправка сообщения пользователю по `id_user`, пригодится для напоминаний;
+- `Keyboard`, `FiltersCommonBot`, `MiddlewaresCommon`, `FireEvent`, `Network`, `User` (`UserRoleType`): общая инфраструктура.
+
+Бэкап кода до удаления лежит в `_backup_before_cleanup.tar.gz`.
+
+Требования к новому продукту:
+- Ничего не хардкодить под конкретного пользователя. Время подъёма, часовой пояс, лимиты, шаги эскалации, стоимость в очках — это настройки пользователя в БД.
+- Бот должен работать бесплатно. Сначала он запускается локально на Mac, потом переносится на сервер без изменений кода.
+
+## Запуск
+
+- Python 3.13 (`.venv`).
+- Перед первым запуском скопировать `.env.example` в `.env` и вписать `BOT_TOKEN`.
+- `python main.py`: запускает uvicorn (`TEST_LOCAL` — `localhost:8000`); режим задаётся переменной `server_service_mode` в [main.py](main.py).
+- Зависимости перечислены в `requirements.txt` (UTF-8); установка: `pip install -r requirements.txt`.
+- База данных — SQLite-файл `task.db` в корне проекта. Он создаётся и обновляется миграциями при старте (см. «База данных»). Ни PostgreSQL, ни Redis для запуска не нужны.
+- **Redis выключен** (`DatabaseConfig.use_redis = False`). Вместо него работают:
+  - `DatabaseLocalMemoryService` — реализация `IDatabaseLocalService` в памяти процесса (анти-флуд, pub/sub);
+  - `MemoryStorage` для FSM.
+  - Данные этих хранилищ теряются при перезапуске, поэтому запускать нужно один воркер.
+  - Код Redis (`DatabaseLocalService`, `RedisStorage`) **не удалять**: он включается флагом для продакшена.
+- **Апдейты приходят через polling** (`TelegramConfig.use_webhook = False`), поэтому ngrok и публичный адрес не нужны. Webhook-режим сохранён и включается флагом.
+- Тестов и линтера в проекте нет.
+
+## Архитектура
+
+### Слои
+
+| Папка | Назначение |
+|---|---|
+| `Infractructure/` (опечатка в названии намеренно сохранена, не переименовывать без запроса) | Базовые интерфейсы жизненного цикла, `Bind`, базовые классы Handler/Endpoint, конфиги, хелперы |
+| `Services/` | Инфраструктурные сервисы: БД (`DataBase`: модели, репозитории, Unit of Work), локальное хранилище (`DatabaseLocalService` для Redis / `DatabaseLocalMemoryService`), логгер, JSON |
+| `alembic/` | Миграции схемы БД (`versions/`) и `env.py` |
+| `Logics/` | Фичи. Одна папка на одну фичу |
+
+### Жизненный цикл объектов
+
+Каждый компонент реализует интерфейсы из `Infractructure/`:
+1. `__init__(...)` получает только **обязательные зависимости**: logger, api_config, database_factory, network, keyboard_factory.
+2. `async build(**kwargs)` получает **дополнительные зависимости** и асинхронную подготовку: клавиатуры из фабрики, ссылки на другие хендлеры, конфигурационные строки.
+3. `async initialize()` запускает работу: регистрирует роуты и хендлеры, подписывается на события.
+4. `async disposable()` освобождает ресурсы и отписывается от событий.
+
+### Bind: ручной DI-контейнер
+
+`Bind` (из `Infractructure/Bind.py`) хранит объекты и по очереди вызывает у них `build` / `initialize` / `disposable`. kwargs для `build` передаются при регистрации: `self.add(obj, **kwargs_for_build)`.
+
+Компоненты собираются в группы-наследники `Bind`: `DataBaseBind`, `ServiceBind`, `WebSocketBind`, `NetworkBind`, `HandlerBind`, `EndpointBind`. Весь граф зависимостей собирается вручную в [main.py](main.py). В `lifespan` FastAPI группы вызываются по порядку: `build()` → `initialize()` для всех. На остановке `disposable()` вызывается **в обратном порядке**: сначала эндпоинты останавливают polling, потом хендлеры закрывают сессию бота, и так далее до сервисов.
+
+Новый компонент нужно:
+1. Создать в соответствующем `*Bind`.
+2. Зарегистрировать через `self.add(...)`.
+3. Если нужно, пробросить его в `main.py` и в конструктор `EndpointBind`.
+
+### Handler и Endpoint
+
+Каждая фича делится на два класса:
+- **Handler** содержит бизнес-логику и ответы пользователю.
+  - `HandlerTelegramAbstract` — для бота: logger, api_config, `databaseFactory`, network, keyboard_factory.
+  - `HandlerServerAbstract` — для серверной логики без Telegram.
+  - Логирование через `self.debug/info/error/...`; префикс с именем класса добавляется автоматически.
+- **Endpoint** только регистрирует маршруты в `initialize()` и вызывает методы хендлера. Сам хендлер приходит в `build(handler=...)`.
+  - `EndpointTelegramAbstract` регистрирует в `aiogram` `Dispatcher`/`Router`: `self.router.message.register(handler.method, *filters)` и `self.router.callback_query.register(...)`.
+  - `EndpointServerAbstract` регистрирует в FastAPI `APIRouter`: `self.router.add_api_route(...)`, `add_api_websocket_route(...)`.
+
+Типичный состав папки фичи `Logics/<Feature>/`:
+- `<Feature>Handler.py`, `<Feature>Endpoint.py`;
+- `<Feature>Models.py`: enum-ы, `CallbackData`, dataclass/pydantic-модели;
+- `<Feature>Keyboard.py`: наследник `KeyboardInline` или `KeyboardMarkup`;
+- `<Feature>EventsResponses.py`: сетевые DTO, наследники `EventBaseNetwork` и `ResponseBaseNetwork`;
+- `<Feature>ServerHandler.py`: если нужна серверная часть.
+
+В небольших фичах Endpoint и FSM-состояния можно держать прямо в файле хендлера.
+
+### Telegram
+
+- `TelegramHandler` создаёт `Bot` (`parse_mode='HTML'`) и `Dispatcher`. FSM-хранилище — `MemoryStorage` или `RedisStorage`, в зависимости от `use_redis`. Он же регистрирует глобальные middleware и фильтры:
+  - `AntiFloodMiddleware`;
+  - `DataForwardBotMiddleware`: кладёт в `data` значения `user_role`, `is_user_admin` и `user_id`, их можно принимать аргументами хендлера. Ролей в БД пока нет, поэтому у всех роль `UserRoleType.USER`;
+  - фильтр «только приватные чаты».
+- `TelegramEndpoint` выбирает способ получения апдейтов:
+  - при `use_webhook = False` удаляет webhook и запускает `dp.start_polling` фоновой задачей, а в `disposable()` останавливает её;
+  - при `use_webhook = True` ставит webhook `{url_server}/telegram/webhook/` и передаёт апдейты в `dp`.
+- Команды задаются константами в `TelegramCommandConfig` (`Logics/Telegram/TelegramConfig.py`). Тексты кнопок задаются enum-ами в `Logics/Keyboard/KeyboardModels.py`:
+  - `KeyboardMarkupCommandType` для reply-кнопок;
+  - `KeyboardInlineCommandType` для inline-кнопок.
+  - Хендлеры матчатся по `F.text == KeyboardMarkupCommandType.X.value`.
+- Многошаговые диалоги строятся на `aiogram` FSM: `StatesGroup`, `state.set_state`, `state.update_data`, `state.clear`.
+- Многоуровневые inline-меню: в `CallbackData` есть поле `level`, хендлер `click_*_keyboard` выбирает функцию из словаря `levels[level]`. Клавиатура строит кнопки с `level ± 1` для «вперёд» и «назад». Образец (удалённый модуль Balance) есть в `_backup_before_cleanup.tar.gz`.
+- Клавиатуры создаются через `KeyboardFactory.get(KeyboardVariantType.X)` и кешируются. Новая клавиатура требует нового значения в `KeyboardVariantType` и новой ветки в `KeyboardFactory`.
+- Переиспользуемые фильтры лежат в `Logics/FiltersCommonBot/`: `SizeMessageFilter`, `EmailFilter`, `UserCheckRoleFilter`, `TextInListFilter` и другие. Фильтр сам отвечает пользователю при ошибке и возвращает `False`.
+
+### События между компонентами
+
+`FireEvent` (`Logics/FireEvent/FireEvent.py`) — асинхронный observer: `subscribe`, `unsubscribe`, `await send(**kwargs)`. Подписки между хендлерами настраиваются в `HandlerBind.initialize()`, отписки — в `HandlerBind.disposable()`.
+
+### Сеть
+
+- `INetworkController` (`NetworkController`) — единый фасад над HTTP (`HttpController`, httpx) и WebSocket.
+- DTO — pydantic-модели:
+  - `IEventNetwork` / `EventBaseNetwork`: запрос; `event_name` равен имени класса, есть поле `id_user`;
+  - `IResponseNetwork` / `ResponseBaseNetwork`: ответ с полями `status: NetworkStatusType`, `error`, `event_name`.
+- При ошибке сети HTTP-контроллер не бросает исключение, а возвращает ответ с `status=Error`. Вызывающий код **обязан проверить** `response.status`.
+- WebSocket-рассылка между воркерами идёт через Redis pub/sub (`DatabaseLocalService.publish` / `subscribe_channel`).
+- URL внешних API собираются в `ApiConfig`. Сейчас он пустой: внешних серверов у проекта нет.
+
+### Конфигурация
+
+Конфиги наследуются от `ConfigAbstract`:
+- `initialize()` задаёт поля по умолчанию;
+- `detect_data(server_service_mode)` заполняет значения в зависимости от `ServerServiceModeType` (`TEST_LOCAL`, `TEST_NETWORK`, `TEST_LIVE`, `LIVE`).
+
+Сборка всех конфигов происходит в `Infractructure/Config.py::load_config`.
+
+**Секреты и значения, зависящие от машины,** хранятся только в `.env` в корне проекта. Он не коммитится. Шаблон со всеми переменными — `.env.example`.
+- `get_env()` в `Infractructure/Config.py` читает `.env` и переменные окружения процесса.
+- `load_config` передаёт `env` в конфиги через kwargs: `detect_data(mode, env, ...)`.
+- Обязательная переменная — `BOT_TOKEN`. Остальные (`WEBHOOK_URL`, `DB_*`, `REDIS_*`) нужны только при включении webhook, PostgreSQL или Redis.
+- Значения секретов в код и в CLAUDE.md не писать.
+- Новый секрет добавляется сразу в два места: читается через `env.str(...)` в `detect_data` и записывается пустым ключом в `.env.example`.
+
+## База данных (SQLAlchemy)
+
+**SQLAlchemy 2.0 (async)** + **Alembic**, паттерн **Repository + Unit of Work**. Gino удалён.
+
+### Компоненты (`Services/DataBase/`)
+
+- **`DatabaseConfig`**:
+  - `use_sqlite = True`: файл `task.db` в корне проекта (`sqlite+aiosqlite`);
+  - `use_sqlite = False`: PostgreSQL (`postgresql+asyncpg`) с параметрами из конфига;
+  - готовая строка подключения — свойство `url`.
+- **`DatabaseController`** владеет `AsyncEngine` и `async_sessionmaker` (`expire_on_commit=False`).
+  - В `initialize()` создаёт их и **применяет миграции Alembic до `head`**.
+  - Для SQLite включает `PRAGMA foreign_keys=ON`.
+  - В `disposable()` закрывает engine.
+- **`DatabaseModel`** — общий `DeclarativeBase` с `naming_convention` для ограничений; без неё Alembic не может менять таблицы SQLite.
+  - Модели лежат в `Services/DataBase/Models/` и описываются через `Mapped[...]` / `mapped_column(...)`.
+  - **Каждый модуль модели нужно импортировать в `Services/DataBase/Models/__init__.py`**, иначе Alembic её не увидит.
+- **Репозитории** лежат в `Services/DataBase/Repositories/` и наследуют `RepositoryAbstract[TModel]` (`model = TModel`). Базовые методы: `get`, `add` (с flush, чтобы получить id), `delete`.
+  - Репозиторий получает `AsyncSession` в конструкторе и **никогда не делает commit/rollback**.
+  - Запросы пишутся в стиле SQLAlchemy 2.0: `select(...)`, `self.session.execute(...)`.
+- **`UnitOfWork`** (`IUnitOfWork`) — одна сессия и одна транзакция.
+  - Репозитории — типизированные атрибуты, они создаются в `__aenter__` с общей сессией: `self.tasks = TaskRepository(session)`.
+  - Выход без исключения делает commit, исключение — rollback.
+  - Один экземпляр используется для одного блока `async with`.
+- **`DataBaseFactory.unit_of_work()`** (`IDatabaseFactory`) создаёт новый UoW. Хендлеры получают фабрику как `self.databaseFactory`.
+
+### Правила работы с БД
+
+- Любая работа с БД идёт только внутри `async with self.databaseFactory.unit_of_work() as uow:`, даже если там один запрос.
+- SQL пишется только в репозиториях. Хендлеры вызывают методы репозиториев через `uow`.
+- Бизнес-операции над несколькими таблицами («завершить задачу + начислить очки», «купить награду + списать очки») пишутся в серверном хендлере фичи (`<Feature>ServerHandler`, наследник `HandlerServerAbstract`), в одном UoW. Telegram-хендлер и планировщик вызывают этот метод, а не дублируют логику.
+- UoW держится недолго. Его нельзя оставлять открытым, пока бот ждёт ответа пользователя: данные между шагами диалога хранятся в FSM.
+- Объекты, загруженные в UoW, можно читать после его закрытия: загруженные поля сохраняются, потому что `expire_on_commit=False`. Ленивые связи (relationship) за пределами UoW не трогать: их нужно загрузить заранее (`selectinload`) или вынести нужное в DTO.
+- Типы колонок — нативные типы SQLAlchemy: `JSON`, `Enum`, `DateTime(timezone=True)`, `Interval`, `Boolean`. Самописные `TypeDecorator` в `DataBaseEncoders/` остались от старого проекта, в новых моделях их не использовать.
+
+### Новая модель
+
+1. Создать модель в `Services/DataBase/Models/<Name>Model.py` и импортировать её в `Models/__init__.py`.
+2. Создать репозиторий в `Services/DataBase/Repositories/<Name>Repository.py`.
+3. Добавить атрибут репозитория в `UnitOfWork.__aenter__` и объявить его в `IUnitOfWork`.
+4. Сгенерировать миграцию и проверить её: `alembic revision --autogenerate -m "<описание>"`.
+   - Alembic берёт базу режима из переменной окружения `SERVER_SERVICE_MODE` (по умолчанию `TEST_LOCAL`).
+   - Файл миграции из `alembic/versions/` обязательно коммитится.
+5. Отдельно применять миграцию не нужно: бот сам выполнит `upgrade head` при старте. Вручную это делается командой `alembic upgrade head`.
+
+`alembic/env.py` при запуске из бота использует соединение `DatabaseController`, переданное через `config.attributes['connection']`, и не трогает настройки логирования. При запуске из CLI он сам создаёт engine по `DatabaseConfig.url`. Миграции генерируются с `render_as_batch=True` и `compare_type=True`.
+
+## Конвенции кода
+
+- Файлы и классы называются в PascalCase, по имени класса: `WelcomeHandler.py`. Исключение — `DataBaseEncoders/*_encoded.py`.
+- Интерфейсы начинаются с `I` (`IDatabaseFactory`, `INetworkController`) и лежат рядом с реализацией.
+- Приватные поля и методы пишутся через двойное подчёркивание: `self.__db_local`, `def __bind_bot_handlers`.
+- Аннотации типов обязательны в сигнатурах. Union пишется как `X | None`.
+- Тексты для пользователя на русском, с HTML-разметкой (`<b>`, `<i>`, `<u>`) и эмодзи.
+- Комментариев в коде мало; иногда встречается закомментированный старый код. Новый закомментированный код не добавлять.
+- Опечатки в существующих именах (`Infractructure`, `TelegramHander.py`, `EvenrtBaseNetwork.py`) не исправлять попутно: это ломает импорты. Переименовывать только по отдельному запросу.
+
+## Известные проблемы в существующем коде
+
+- `DatabaseLocalService.subscribe_channel` и `unsubscribe_channel` проверяют `name_channel is not self.channels` вместо `not in`. Из-за неё список колбэков канала каждый раз пересоздаётся.
+- `IResponseNetwork.is_success` вычисляется один раз при объявлении класса и всегда равен `True`. Проверять нужно `status`.
+- `DictEncoded` возвращает класс `dict` вместо `{}` и сравнивает через `is ''`. Сериализация через `str()` + `ast.literal_eval` с заменой `:` на `/` ломает значения, в которых есть `:` или `/`.
+- `LoggerService.critical` после записи в лог бросает исключение.
+- `uvicorn.run('main:app', ...)` импортирует `main.py` второй раз, поэтому весь граф объектов (включая `Bot`) создаётся дважды; работает только экземпляр модуля `main`. Отсюда два сообщения `Starting bot` в логе.
+- В `main.py` `database.database_local.disposable()` вызывается повторно после `database.disposable()`.
+
+## Открытые решения
+
+- **Планировщик напоминаний** для лестницы эскалации (например, APScheduler с хранением заданий в той же БД). Задания должны переживать перезапуск.
