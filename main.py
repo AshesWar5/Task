@@ -97,7 +97,8 @@ handlers = HandlerBind(services.logger, database.factory, config.server,
                        config.telegram, keyboard_factory, config.db, config.api_config)
 #endpoints
 endpoints = EndpointBind(router, services.logger, config.server, network.network,
-                         handlers.telegram, handlers.telegram.dp, handlers.welcome, handlers.menu_main)
+                         handlers.telegram, handlers.telegram.dp, handlers.welcome, handlers.menu_main,
+                         handlers.goal, handlers.user)
 
 async def build():
     await services.build()

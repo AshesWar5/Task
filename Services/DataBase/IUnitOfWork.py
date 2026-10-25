@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from Services.DataBase.Repositories.GoalRepository import GoalRepository
 from Services.DataBase.Repositories.PointsTransactionRepository import PointsTransactionRepository
 from Services.DataBase.Repositories.UserRepository import UserRepository
 
@@ -13,6 +14,7 @@ class IUnitOfWork(ABC):
 
     users: UserRepository
     points: PointsTransactionRepository
+    goals: GoalRepository
 
     @abstractmethod
     async def __aenter__(self) -> 'IUnitOfWork':

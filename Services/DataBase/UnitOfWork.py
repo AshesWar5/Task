@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from Services.DataBase.IUnitOfWork import IUnitOfWork
+from Services.DataBase.Repositories.GoalRepository import GoalRepository
 from Services.DataBase.Repositories.PointsTransactionRepository import PointsTransactionRepository
 from Services.DataBase.Repositories.UserRepository import UserRepository
 
@@ -18,6 +19,7 @@ class UnitOfWork(IUnitOfWork):
         # Repositories are created here with the shared session.
         self.users = UserRepository(self.__session)
         self.points = PointsTransactionRepository(self.__session)
+        self.goals = GoalRepository(self.__session)
         return self
 
     async def __aexit__(self, exc_type, exc_value, traceback):

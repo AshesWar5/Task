@@ -1,6 +1,7 @@
 from abc import abstractmethod
 from typing import TypeVar
 
+from Logics.Goal.GoalKeyboard import GoalKeyboard
 from Logics.Keyboard.Keyboard import KeyboardAbstract
 from Logics.Keyboard.KeyboardCommon.OtherKeyboard import OtherKeyboard
 from Logics.Keyboard.KeyboardModels import KeyboardVariantType, KeyboardMarkupCommandType, KeyboardInlineCommandType
@@ -33,6 +34,9 @@ class KeyboardFactory(IKeyboardFactory):
 
         if type == KeyboardVariantType.WELCOME:
             keyboard = WelcomeKeyboard(KeyboardInlineCommandType)
+
+        if type == KeyboardVariantType.GOAL:
+            keyboard = GoalKeyboard(KeyboardInlineCommandType)
 
         if keyboard is not None:
             self.data[type] = keyboard

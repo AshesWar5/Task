@@ -7,6 +7,7 @@ class KeyboardVariantType(str, Enum):
     OTHER = 0
     MENU_MAIN = 1
     WELCOME = 2
+    GOAL = 3
 
 
 class KeyboardBaseCommandType(str, CustomEnum):
@@ -16,6 +17,7 @@ class KeyboardBaseCommandType(str, CustomEnum):
 
 class KeyboardMarkupCommandType(KeyboardBaseCommandType):
     CANCEL = 'Отмена ❌'
+    GOALS = '🎯 Цели'
 
 
 class KeyboardInlineCommandType(KeyboardBaseCommandType):
@@ -25,3 +27,10 @@ class KeyboardInlineCommandType(KeyboardBaseCommandType):
     ACCEPT = '✅ Подходит'
     EDIT = '✏️ Изменить'
     DONE = '✅ Готово'
+    CANCEL = '✖️ Отмена'
+    GOAL_NEW = '➕ Новая цель'
+    GOAL_ARCHIVE_LIST = '📦 Архив'
+    GOAL_STATISTICS = '📊 Статистика'
+    GOAL_RENAME = '✏️ Переименовать'
+    GOAL_ARCHIVE = '📦 В архив'
+    GOAL_RESTORE = '♻️ Вернуть'
