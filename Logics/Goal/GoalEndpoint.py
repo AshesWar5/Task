@@ -22,6 +22,7 @@ class GoalEndpoint(EndpointTelegramAbstract):
                                      self.onboarded_filter)
         self.router.message.register(self.handler.enter_goal_name,
                                      GoalStates.name,
+                                     ~F.text.in_(KeyboardMarkupCommandType.values()),
                                      SizeMessageFilter(1, GOAL_NAME_MAX_LENGTH),
                                      self.onboarded_filter)
 

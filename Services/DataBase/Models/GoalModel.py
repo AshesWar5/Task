@@ -1,9 +1,10 @@
 from datetime import datetime, UTC
 
-from sqlalchemy import BigInteger, ForeignKey, String, Boolean, DateTime, Index
+from sqlalchemy import BigInteger, ForeignKey, String, Boolean, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from Services.DataBase.DatabaseModel import DatabaseModel
+from Services.DataBase.UtcDateTime import UtcDateTime
 
 GOAL_NAME_MAX_LENGTH = 64
 
@@ -19,4 +20,4 @@ class GoalModel(DatabaseModel):
     id_user: Mapped[int] = mapped_column(BigInteger, ForeignKey('users.id_user', ondelete='CASCADE'))
     name: Mapped[str] = mapped_column(String(GOAL_NAME_MAX_LENGTH))
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=lambda: datetime.now(UTC))

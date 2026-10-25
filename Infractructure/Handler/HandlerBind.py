@@ -8,6 +8,8 @@ from Logics.MenuMain.MenuMainHandler import MenuMainHandler
 from Logics.Network.Http.ApiConfig import ApiConfig
 from Logics.Network.INetworkConnection import INetworkController
 from Logics.Notification.NotificationHandler import NotificationHandler
+from Logics.Task.TaskHandler import TaskHandler
+from Logics.Task.TaskServerHandler import TaskServerHandler
 from Logics.Telegram.TelegramConfig import TelegramConfig
 from Logics.Telegram.TelegramHander import TelegramHandler
 from Logics.Telegram.TelegramModels import TelegramMessageConfig
@@ -30,6 +32,7 @@ class HandlerBind(Bind):
         # Created before the bot handlers: they receive it in build().
         self.user = UserServerHandler(logger, api_config, database_factory, network)
         self.goal_server = GoalServerHandler(logger, api_config, database_factory, network)
+        self.task_server = TaskServerHandler(logger, api_config, database_factory, network)
 
         self.__bind_bot_handlers(logger, database_factory, network, telegram_message_config, telegram_config,
                                  keyboard_factory, server_config, db_config, api_config, database_local)
@@ -42,6 +45,7 @@ class HandlerBind(Bind):
         self.add(self.notification, bot=self.telegram.bot)
         self.add(self.user)
         self.add(self.goal_server)
+        self.add(self.task_server)
 
     def __bind_bot_handlers(self, logger: ILoggerService, database_factory: IDatabaseFactory,
                             network: INetworkController, telegram_message_config: TelegramMessageConfig,
@@ -53,6 +57,7 @@ class HandlerBind(Bind):
         self.welcome = WelcomeHandler(logger, api_config, database_factory, network, keyboard_factory)
         self.menu_main = MenuMainHandler(logger, api_config, database_factory, network, keyboard_factory)
         self.goal = GoalHandler(logger, api_config, database_factory, network, keyboard_factory)
+        self.task = TaskHandler(logger, api_config, database_factory, network, keyboard_factory)
         self.bot_commands = BotCommandHandler(logger, api_config, database_factory, network, keyboard_factory)
 
         self.add(self.telegram)
@@ -60,4 +65,5 @@ class HandlerBind(Bind):
                  menu_main_handler=self.menu_main)
         self.add(self.menu_main)
         self.add(self.goal, goal_handler=self.goal_server)
+        self.add(self.task, task_handler=self.task_server, goal_handler=self.goal_server, user_handler=self.user)
         self.add(self.bot_commands, bot=self.telegram.bot)

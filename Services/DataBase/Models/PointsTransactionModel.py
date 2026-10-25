@@ -1,10 +1,11 @@
 from datetime import datetime, UTC
 from enum import Enum
 
-from sqlalchemy import BigInteger, ForeignKey, DateTime, Enum as EnumColumn
+from sqlalchemy import BigInteger, ForeignKey, Enum as EnumColumn
 from sqlalchemy.orm import Mapped, mapped_column
 
 from Services.DataBase.DatabaseModel import DatabaseModel
+from Services.DataBase.UtcDateTime import UtcDateTime
 
 
 class PointsTransactionType(str, Enum):
@@ -22,4 +23,4 @@ class PointsTransactionModel(DatabaseModel):
     # Stored as a string with spare length: new types do not need a migration.
     type: Mapped[PointsTransactionType] = mapped_column(
         EnumColumn(PointsTransactionType, native_enum=False, length=32))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=lambda: datetime.now(UTC))

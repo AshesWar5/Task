@@ -1,9 +1,10 @@
 from datetime import datetime, time, timedelta, UTC
 
-from sqlalchemy import BigInteger, String, Time, JSON, Interval, Boolean, DateTime
+from sqlalchemy import BigInteger, String, Time, JSON, Interval, Boolean
 from sqlalchemy.orm import Mapped, mapped_column
 
 from Services.DataBase.DatabaseModel import DatabaseModel
+from Services.DataBase.UtcDateTime import UtcDateTime
 
 
 class UserModel(DatabaseModel):
@@ -23,4 +24,4 @@ class UserModel(DatabaseModel):
     purchases_per_day: Mapped[int]
     timer_milestones: Mapped[bool] = mapped_column(Boolean)
     balance: Mapped[int] = mapped_column(default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=lambda: datetime.now(UTC))

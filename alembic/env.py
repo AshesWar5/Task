@@ -13,6 +13,7 @@ from Infractructure.Config import get_env
 from Infractructure.ServerServiceModeType import ServerServiceModeType
 from Services.DataBase.DatabaseConfig import DatabaseConfig
 from Services.DataBase.DatabaseModel import DatabaseModel
+from Services.DataBase.UtcDateTime import UtcDateTime
 
 config = context.config
 target_metadata = DatabaseModel.metadata
@@ -31,10 +32,17 @@ def get_database_url() -> str:
     return DatabaseConfig(server_service_mode, env=get_env()).url
 
 
+def render_item(type_: str, item, autogen_context) -> str | bool:
+    # Migrations do not import project types: UtcDateTime is DateTime(timezone=True) in the schema.
+    if type_ == 'type' and isinstance(item, UtcDateTime):
+        return 'sa.DateTime(timezone=True)'
+    return False
+
+
 def configure_context(**kwargs) -> None:
     # render_as_batch: SQLite cannot ALTER most of a table, batch mode recreates the table.
     context.configure(target_metadata=target_metadata, render_as_batch=True,
-                      compare_type=True, **kwargs)
+                      compare_type=True, render_item=render_item, **kwargs)
 
 
 def run_migrations_offline() -> None:

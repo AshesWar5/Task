@@ -8,6 +8,7 @@ class KeyboardVariantType(str, Enum):
     MENU_MAIN = 1
     WELCOME = 2
     GOAL = 3
+    TASK = 4
 
 
 class KeyboardBaseCommandType(str, CustomEnum):
@@ -18,6 +19,7 @@ class KeyboardBaseCommandType(str, CustomEnum):
 class KeyboardMarkupCommandType(KeyboardBaseCommandType):
     CANCEL = 'Отмена ❌'
     GOALS = '🎯 Цели'
+    PLAN = '📋 План'
 
 
 class KeyboardInlineCommandType(KeyboardBaseCommandType):
@@ -34,3 +36,13 @@ class KeyboardInlineCommandType(KeyboardBaseCommandType):
     GOAL_RENAME = '✏️ Переименовать'
     GOAL_ARCHIVE = '📦 В архив'
     GOAL_RESTORE = '♻️ Вернуть'
+    STEP_BACK = '⬅️ Назад'
+    TASK_NEW = '➕ Задача'
+    TASK_MORE = '➕ Ещё задача'
+    TO_PLAN = '📋 К плану'
+    START_NOW = 'Сейчас'
+    TIME_INPUT = 'Ввести время…'
+    CUSTOM = 'Своё…'
+    NO_GOAL = 'Без цели'
+    OVERLAP_ADD = 'Всё равно добавить'
+    OVERLAP_CHANGE_TIME = 'Выбрать другое время'

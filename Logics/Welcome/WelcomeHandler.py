@@ -1,10 +1,10 @@
-import re
 from datetime import time
 
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message, CallbackQuery
 
 from Infractructure.Handler.HandlerServerAbstract import HandlerTelegramAbstract
+from Infractructure.HelpMethods import parse_time
 from Logics.Keyboard.KeyboardModels import KeyboardVariantType
 from Logics.MenuMain.MenuMainHandler import MenuMainHandler
 from Logics.Telegram.TelegramConfig import TelegramCommandConfig
@@ -16,8 +16,6 @@ from Logics.Welcome.WelcomeModels import OnboardingStates, OnboardingCallback, T
 
 
 class WelcomeHandler(HandlerTelegramAbstract):
-    __time_pattern = re.compile(r'^\s*(\d{1,2})[:.](\d{2})\s*$')
-
     async def build(self, name_project: str, user_handler: UserServerHandler, menu_main_handler: MenuMainHandler):
         self.name_project = name_project
         self.user_handler = user_handler
@@ -74,7 +72,7 @@ class WelcomeHandler(HandlerTelegramAbstract):
         await callback.message.answer('Напиши время, например <b>06:45</b>')
 
     async def enter_wake_up_time(self, message: Message, state: FSMContext):
-        wake_up_time = self.__parse_time(message.text or '')
+        wake_up_time = parse_time(message.text or '')
         if wake_up_time is None:
             await message.reply('<b>Не понял время.</b> Напиши в формате ЧЧ:ММ, например <b>06:45</b>')
             return
@@ -151,17 +149,6 @@ class WelcomeHandler(HandlerTelegramAbstract):
         """Removes the buttons of the answered question and shows the chosen answer under it."""
         await callback.message.edit_text(f'{callback.message.html_text}\n\n➡️ <b>{answer}</b>')
         await callback.answer()
-
-    def __parse_time(self, text: str) -> time | None:
-        match = self.__time_pattern.match(text)
-        if match is None:
-            return None
-
-        hours, minutes = int(match.group(1)), int(match.group(2))
-        if hours > 23 or minutes > 59:
-            return None
-
-        return time(hours, minutes)
 
     @staticmethod
     def __reminder_steps_text(title: str, steps: list[int]) -> str:

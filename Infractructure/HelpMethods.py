@@ -1,6 +1,6 @@
 import ast
 import re
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
 from typing import Union, Type, Any
 
@@ -34,6 +34,22 @@ def received_split_text_by_symbols(text, symbols: Union[str, list[str]]):
         return splitsTexts
 
     return False
+
+
+_time_pattern = re.compile(r'^\s*(\d{1,2})[:.](\d{2})\s*$')
+
+
+def parse_time(text: str) -> time | None:
+    """Time typed by a user: 10:00, 9.30."""
+    match = _time_pattern.match(text)
+    if match is None:
+        return None
+
+    hours, minutes = int(match.group(1)), int(match.group(2))
+    if hours > 23 or minutes > 59:
+        return None
+
+    return time(hours, minutes)
 
 
 def is_number(text) -> tuple[bool, float]:

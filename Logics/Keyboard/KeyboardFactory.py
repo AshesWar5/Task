@@ -6,6 +6,7 @@ from Logics.Keyboard.Keyboard import KeyboardAbstract
 from Logics.Keyboard.KeyboardCommon.OtherKeyboard import OtherKeyboard
 from Logics.Keyboard.KeyboardModels import KeyboardVariantType, KeyboardMarkupCommandType, KeyboardInlineCommandType
 from Logics.MenuMain.MenuMainKeyboard import MenuMainKeyboard
+from Logics.Task.TaskKeyboard import TaskKeyboard
 from Logics.Welcome.WelcomeKeyboard import WelcomeKeyboard
 
 
@@ -37,6 +38,9 @@ class KeyboardFactory(IKeyboardFactory):
 
         if type == KeyboardVariantType.GOAL:
             keyboard = GoalKeyboard(KeyboardInlineCommandType)
+
+        if type == KeyboardVariantType.TASK:
+            keyboard = TaskKeyboard(KeyboardInlineCommandType)
 
         if keyboard is not None:
             self.data[type] = keyboard
