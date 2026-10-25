@@ -3,8 +3,9 @@ from typing import TypeVar
 
 from Logics.Keyboard.Keyboard import KeyboardAbstract
 from Logics.Keyboard.KeyboardCommon.OtherKeyboard import OtherKeyboard
-from Logics.Keyboard.KeyboardModels import KeyboardVariantType, KeyboardMarkupCommandType
+from Logics.Keyboard.KeyboardModels import KeyboardVariantType, KeyboardMarkupCommandType, KeyboardInlineCommandType
 from Logics.MenuMain.MenuMainKeyboard import MenuMainKeyboard
+from Logics.Welcome.WelcomeKeyboard import WelcomeKeyboard
 
 
 class IKeyboardFactory:
@@ -29,6 +30,9 @@ class KeyboardFactory(IKeyboardFactory):
 
         if type == KeyboardVariantType.MENU_MAIN:
             keyboard = MenuMainKeyboard(KeyboardMarkupCommandType)
+
+        if type == KeyboardVariantType.WELCOME:
+            keyboard = WelcomeKeyboard(KeyboardInlineCommandType)
 
         if keyboard is not None:
             self.data[type] = keyboard

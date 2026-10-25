@@ -9,6 +9,7 @@ from Logics.Notification.NotificationHandler import NotificationHandler
 from Logics.Telegram.TelegramConfig import TelegramConfig
 from Logics.Telegram.TelegramHander import TelegramHandler
 from Logics.Telegram.TelegramModels import TelegramMessageConfig
+from Logics.User.UserServerHandler import UserServerHandler
 from Logics.Welcome.WelcomeHandler import WelcomeHandler
 from Services.DataBase.DatabaseConfig import DatabaseConfig
 from Services.DataBase.IDatabaseFactory import IDatabaseFactory
@@ -24,6 +25,9 @@ class HandlerBind(Bind):
                  db_config: DatabaseConfig, api_config: ApiConfig):
         Bind.__init__(self)
 
+        # Created before the bot handlers: they receive it in build().
+        self.user = UserServerHandler(logger, api_config, database_factory, network)
+
         self.__bind_bot_handlers(logger, database_factory, network, telegram_message_config, telegram_config,
                                  keyboard_factory, server_config, db_config, api_config, database_local)
         self.__bind_server_handlers(logger, database_factory, network, api_config)
@@ -33,6 +37,7 @@ class HandlerBind(Bind):
         self.notification = NotificationHandler(logger, api_config, database_factory, network)
 
         self.add(self.notification, bot=self.telegram.bot)
+        self.add(self.user)
 
     def __bind_bot_handlers(self, logger: ILoggerService, database_factory: IDatabaseFactory,
                             network: INetworkController, telegram_message_config: TelegramMessageConfig,
@@ -46,6 +51,7 @@ class HandlerBind(Bind):
         self.bot_commands = BotCommandHandler(logger, api_config, database_factory, network, keyboard_factory)
 
         self.add(self.telegram)
-        self.add(self.welcome, name_project=server_config.name_project)
+        self.add(self.welcome, name_project=server_config.name_project, user_handler=self.user,
+                 menu_main_handler=self.menu_main)
         self.add(self.menu_main)
         self.add(self.bot_commands, bot=self.telegram.bot)

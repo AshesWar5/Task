@@ -1,5 +1,8 @@
 from abc import ABC, abstractmethod
 
+from Services.DataBase.Repositories.PointsTransactionRepository import PointsTransactionRepository
+from Services.DataBase.Repositories.UserRepository import UserRepository
+
 
 class IUnitOfWork(ABC):
     """One transaction. Repositories are typed attributes of the unit of work.
@@ -7,6 +10,9 @@ class IUnitOfWork(ABC):
     async with database_factory.unit_of_work() as uow:
         ...
     Exit without an exception commits, an exception rolls everything back."""
+
+    users: UserRepository
+    points: PointsTransactionRepository
 
     @abstractmethod
     async def __aenter__(self) -> 'IUnitOfWork':

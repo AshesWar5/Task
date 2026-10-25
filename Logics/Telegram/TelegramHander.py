@@ -35,8 +35,9 @@ class TelegramHandler(HandlerServerAbstract):
         await self.bot.session.close()
 
     def register_all_middlewares(self, dp):
-        dp.update.outer_middleware(AntiFloodMiddleware(self.__db_local, 2))
         dp.update.outer_middleware(DataForwardBotMiddleware())
+        dp.message.outer_middleware(AntiFloodMiddleware(self.__db_local, 2, 'message'))
+        dp.callback_query.outer_middleware(AntiFloodMiddleware(self.__db_local, 1, 'callback'))
 
     def register_all_filters(self, dp):
         dp.message.filter(F.chat.type == 'private')
